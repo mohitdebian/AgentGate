@@ -12,6 +12,7 @@
     "migrate": "node-pg-migrate"
   },
   "dependencies": {
+    "@fastify/rate-limit": "^9.0.0",
     "fastify": "^4.24.0",
     "fastify-sse-v2": "^3.1.2",
     "gpt-tokenizer": "^2.1.2",
