@@ -11,6 +11,7 @@ import { createCheckpoint, revertCheckpoint, getCheckpoint, listCheckpoints } fr
 import axios from 'axios';
 
 import { FastifySSEPlugin } from 'fastify-sse-v2';
+import rateLimit from '@fastify/rate-limit';
 import { EventEmitter } from 'events';
 import { generateId } from '../utils/id';
 import { z } from 'zod';
@@ -129,6 +130,12 @@ async function getModelConfig() {
 export default async function routes(fastify: FastifyInstance) {
   fastify.register(FastifySSEPlugin);
 
+  // Global rate limit: 200 requests per minute per IP (tightened per-route below)
+  await fastify.register(rateLimit, {
+    max: 200,
+    timeWindow: '1 minute',
+  });
+
   // Security Headers Hook (CWE-693 / Defense-in-Depth)
   fastify.addHook('onSend', async (_request, reply) => {
     reply.header('X-Content-Type-Options', 'nosniff');
@@ -186,7 +193,10 @@ export default async function routes(fastify: FastifyInstance) {
     }
   };
 
-  fastify.post('/v1/sessions', { preHandler: requireAgentAuth }, async (request, reply) => {
+  fastify.post('/v1/sessions', {
+    preHandler: requireAgentAuth,
+    config: { rateLimit: { max: 20, timeWindow: '1 minute' } }
+  }, async (request, reply) => {
     let payload;
     try {
       payload = SessionRequestSchema.parse(request.body);
@@ -199,7 +209,10 @@ export default async function routes(fastify: FastifyInstance) {
     return { session_id: id };
   });
 
-  fastify.post('/v1/assess', { preHandler: requireAgentAuth }, async (request, reply) => {
+  fastify.post('/v1/assess', {
+    preHandler: requireAgentAuth,
+    config: { rateLimit: { max: 60, timeWindow: '1 minute' } }
+  }, async (request, reply) => {
     const start_time = Date.now();
     let payload;
     try {
@@ -343,7 +356,10 @@ export default async function routes(fastify: FastifyInstance) {
     }
   };
 
-  fastify.get('/v1/decisions/stream', { preHandler: requireDashboardAuth }, (request, reply) => {
+  fastify.get('/v1/decisions/stream', {
+    preHandler: requireDashboardAuth,
+    config: { rateLimit: { max: 5, timeWindow: '1 minute' } }
+  }, (request, reply) => {
     reply.sse((async function* () {
       let isClosed = false;
       const queue: any[] = [];
@@ -568,7 +584,10 @@ export default async function routes(fastify: FastifyInstance) {
     }
   ];
 
-  fastify.post('/v1/policy/replay', { preHandler: requireDashboardAuth }, async (request, reply) => {
+  fastify.post('/v1/policy/replay', {
+    preHandler: requireDashboardAuth,
+    config: { rateLimit: { max: 10, timeWindow: '1 minute' } }
+  }, async (request, reply) => {
     const { yaml: draftYaml } = request.body as any;
     let draftPolicy;
     try {
